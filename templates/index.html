@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Intelligence Fusion Dashboard</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            color: white;
+            transition: 0.3s;
+        }
+
+        body.light {
+            background: #f4f6f9;
+            color: black;
+        }
+
+        /* HEADER */
+        .header {
+            background: linear-gradient(90deg, #2563eb, #7c3aed);
+            padding: 18px;
+            text-align: center;
+            font-size: 22px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        /* LAYOUT */
+        .container {
+            padding: 20px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 15px;
+        }
+
+        /* GLASS CARD */
+        .card {
+            backdrop-filter: blur(10px);
+            background: rgba(255,255,255,0.08);
+            border-radius: 15px;
+            padding: 15px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+            transition: 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-3px);
+        }
+
+        body.light .card {
+            background: white;
+        }
+
+        /* STATS */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(2,1fr);
+            gap: 10px;
+        }
+
+        .stat-box {
+            text-align: center;
+            padding: 10px;
+            border-radius: 10px;
+            background: rgba(255,255,255,0.1);
+        }
+
+        body.light .stat-box {
+            background: #eee;
+        }
+
+        /* BUTTONS */
+        .controls {
+            margin: 10px 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        button {
+            padding: 8px 14px;
+            border: none;
+            border-radius: 20px;
+            background: linear-gradient(90deg, #2563eb, #7c3aed);
+            color: white;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+        }
+
+        /* MAP */
+        #map {
+            height: 500px;
+            border-radius: 12px;
+        }
+
+        canvas {
+            max-width: 100%;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="header">
+    🚀 Intelligence Fusion Dashboard
+</div>
+
+<div class="container">
+
+    <div class="controls">
+        <button onclick="showAll()">All</button>
+        <button onclick="filterType('OSINT')">OSINT</button>
+        <button onclick="filterType('HUMINT')">HUMINT</button>
+        <button onclick="filterType('IMINT')">IMINT</button>
+        <button onclick="toggleTheme()">🌙 Mode</button>
+
+        <form id="uploadForm">
+            <input type="file" name="file">
+            <button type="submit">Upload</button>
+        </form>
+    </div>
+
+    <div class="grid">
+
+        <!-- LEFT PANEL -->
+        <div class="card">
+
+            <h3>📊 Analytics</h3>
+
+            <div class="stats">
+                <div class="stat-box"><h2 id="total">0</h2><p>Total</p></div>
+                <div class="stat-box"><h2 id="osint">0</h2><p>OSINT</p></div>
+                <div class="stat-box"><h2 id="humint">0</h2><p>HUMINT</p></div>
+                <div class="stat-box"><h2 id="imint">0</h2><p>IMINT</p></div>
+            </div>
+
+            <canvas id="chart"></canvas>
+
+        </div>
+
+        <!-- MAP -->
+        <div class="card">
+            <div id="map"></div>
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+    var map = L.map('map').setView([20.5937,78.9629],5);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    var redIcon = new L.Icon({iconUrl:'https://maps.google.com/mapfiles/ms/icons/red-dot.png'});
+    var greenIcon = new L.Icon({iconUrl:'https://maps.google.com/mapfiles/ms/icons/green-dot.png'});
+    var blueIcon = new L.Icon({iconUrl:'https://maps.google.com/mapfiles/ms/icons/blue-dot.png'});
+
+    var markers=[];
+    var currentData=[];
+
+    var chart = new Chart(document.getElementById('chart'), {
+        type:'doughnut',
+        data:{
+            labels:['OSINT','HUMINT','IMINT'],
+            datasets:[{data:[0,0,0],backgroundColor:['#22c55e','#3b82f6','#ef4444']}]
+        }
+    });
+
+    function updateStats(data){
+        let os=data.filter(d=>d.type==="OSINT").length;
+        let hu=data.filter(d=>d.type==="HUMINT").length;
+        let im=data.filter(d=>d.type==="IMINT").length;
+
+        total.innerText=data.length;
+        osint.innerText=os;
+        humint.innerText=hu;
+        imint.innerText=im;
+
+        chart.data.datasets[0].data=[os,hu,im];
+        chart.update();
+    }
+
+    function addMarkers(data){
+        markers.forEach(m=>map.removeLayer(m));
+        markers=[];
+
+        data.forEach(d=>{
+            let icon=greenIcon;
+            if(d.type==="HUMINT") icon=blueIcon;
+            if(d.type==="IMINT") icon=redIcon;
+
+            let m=L.marker([d.lat,d.lng],{icon}).addTo(map);
+            m.bindPopup(`<b>${d.type}</b><br>${d.info}`);
+            m.on('mouseover',()=>m.openPopup());
+            m.on('mouseout',()=>m.closePopup());
+
+            markers.push(m);
+        });
+
+        updateStats(data);
+    }
+
+    function loadData(){
+        fetch('/data').then(r=>r.json()).then(d=>{
+            currentData=d;
+            addMarkers(d);
+        });
+    }
+
+    function filterType(t){
+        addMarkers(currentData.filter(d=>d.type===t));
+    }
+
+    function showAll(){ addMarkers(currentData); }
+
+    function toggleTheme(){
+        document.body.classList.toggle("light");
+    }
+
+    map.on('click',function(e){
+        let type=prompt("Type:");
+        let info=prompt("Info:");
+        if(!type||!info) return;
+
+        let d={lat:e.latlng.lat,lng:e.latlng.lng,type:type.toUpperCase(),info:info};
+        currentData.push(d);
+        addMarkers(currentData);
+    });
+
+    document.getElementById("uploadForm").addEventListener("submit",function(e){
+        e.preventDefault();
+        let fd=new FormData(this);
+
+        fetch('/upload',{method:'POST',body:fd})
+        .then(r=>r.json())
+        .then(d=>{
+            currentData=d;
+            addMarkers(d);
+        });
+    });
+
+    loadData();
+</script>
+
+</body>
+</html>
